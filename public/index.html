@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>指文字ひょうじ</title>
+<meta name="description" content="入力した言葉を日本の指文字（五十音の手の形）に変えて、3Dの手で1文字ずつ表示するページ。濁音・半濁音・小さい字・長音の動きも再生し、相手側と自分側の見え方、右手と左手を切り替えられる。青い舞台に大きな手、下に五十音表。Japanese fingerspelling (yubimoji) viewer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1130);--ink:light-dark(#17133d,#f1f0ff);--sub:light-dark(#4d4a70,#b9b8dc);--stage:light-dark(#2447d8,#1b36ad);--tile:light-dark(#3556de,#24307c);--sun:#ffe14a;--deep:#17133d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.6 "Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif;overflow-x:clip}
+.w{max-width:1100px;margin:auto;padding-inline:16px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.stage{background:var(--stage);color:#fff;padding-block:18px 20px}
+h1{font-size:20px;font-weight:900;line-height:1.2;margin:0 0 12px}
+.type{display:flex;gap:10px}
+#text{flex:1;height:56px;border:0;border-radius:14px;padding:0 16px;background:#fff;color:var(--deep);font-size:22px;font-weight:700}
+#text::placeholder{color:#6d6a92;font-weight:500;font-size:17px}
+#play{flex:none;height:56px;min-width:104px;border:0;border-radius:14px;background:var(--sun);color:var(--deep);font-weight:900;font-size:18px}
+.yomi{display:flex;align-items:center;gap:10px;margin-top:10px}
+.yomi label{flex:none;font-weight:700}
+#yomi{flex:1;height:44px;border:2px solid #ffffff80;border-radius:12px;background:transparent;padding:0 12px;font-size:17px;font-weight:700}
+#msg{margin:8px 0 0;font-size:14px;color:var(--sun);font-weight:700}
+.view{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);align-items:center;gap:8px 20px;margin-top:6px}
+.now b{display:block;font-size:clamp(76px,13vw,150px);line-height:1.1;font-weight:900;color:var(--sun)}
+.now p{margin:4px 0 0;min-height:6.4em;max-width:24em}
+#hand{display:block;width:100%;height:clamp(270px,46vh,430px);touch-action:pan-y;cursor:grab}
+.strip{display:flex;gap:8px;overflow-x:auto;padding:6px 4px 10px;scrollbar-width:thin;scrollbar-color:#ffffff80 transparent}
+.strip button{flex:none;width:92px;padding:0 0 4px;border:0;border-radius:14px;background:#ffffff22;color:#fff;font-weight:900;font-size:19px;line-height:1.3}
+.strip button[aria-current=true]{background:var(--deep);box-shadow:inset 0 0 0 3px var(--sun)}
+.strip i{flex:none;width:16px}
+canvas.t{display:block;width:100%;aspect-ratio:1}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.ctl fieldset{display:flex;border:0;margin:0;padding:3px;border-radius:14px;background:#0000003d}
+.ctl legend{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.ctl fieldset button{border:0;background:none;color:#fff;min-height:44px;padding:0 13px;border-radius:11px;font-weight:700;font-size:15px}
+.ctl fieldset button[aria-pressed=true]{background:#fff;color:var(--deep)}
+@media(max-width:560px){.view{grid-template-columns:1fr;position:relative;gap:0}.now b{position:absolute;top:4px;left:0;font-size:72px}.now{order:2}.now p{min-height:5em}#play{min-width:84px}.strip button{width:80px}}
+</style>
+<main>
+<section class="stage"><div class="w">
+  <h1>言葉を指文字にする</h1>
+  <form class="type" id="form"><input id="text" aria-label="言葉" placeholder="言葉を入力" maxlength="60" autocomplete="off" value="ゆびもじ"><button id="play">再生</button></form>
+  <div class="yomi" id="yomiRow" hidden><label for="yomi">よみ</label><input id="yomi" maxlength="120" autocomplete="off"></div>
+  <p id="msg" role="status" hidden></p>
+  <div class="view">
+    <div class="now"><b id="big"></b><p id="note"></p></div>
+    <canvas id="hand" role="img" aria-label="指文字の手"></canvas>
+  </div>
+  <div class="strip" id="strip" aria-label="文字の並び"></div>
+  <div class="ctl">
+    <fieldset id="view"><legend>見る向き</legend><button type="button" data-v="front">相手から見た形</button><button type="button" data-v="self">自分から見た形</button></fieldset>
+    <fieldset id="side"><legend>使う手</legend><button type="button" data-v="right">右手</button><button type="button" data-v="left">左手</button></fieldset>
+    <fieldset id="speed"><legend>速さ</legend><button type="button" data-v="slow">ゆっくり</button><button type="button" data-v="mid">ふつう</button><button type="button" data-v="fast">はやい</button></fieldset>
+    <fieldset id="loop"><legend>くり返し</legend><button type="button" data-v="on">くり返す</button></fieldset>
+  </div>
+</div></section>
+
+<style>
+.chart{padding-block:34px 20px}
+h2{font-size:28px;font-weight:900;line-height:1.15;margin:0 0 6px}
+.chart p{margin:0 0 16px;color:var(--sub)}
+.grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));grid-template-rows:repeat(5,auto);grid-auto-flow:column;gap:8px}
+.grid button{border:0;padding:0 0 4px;border-radius:12px;background:var(--tile);color:#fff;font-weight:900;font-size:18px;line-height:1.3}
+.grid button:hover{background:var(--sun);color:var(--deep)}
+@media(max-width:760px){.grid{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:none;grid-auto-flow:row;gap:6px}}
+.rule{background:var(--sun);color:var(--deep);padding-block:28px}
+.rule dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 28px;margin:14px 0 0}
+.rule dt{font-weight:900;font-size:19px}.rule dd{margin:0}
+.rule button{border:0;border-radius:10px;min-height:44px;padding:0 14px;margin-top:6px;background:var(--deep);color:#fff;font-weight:700}
+footer{padding-block:20px 36px;color:var(--sub);font-size:14px}footer a{color:inherit}
+</style>
+<section class="chart"><div class="w"><h2>五十音表</h2><p>文字を押すと、上の入力欄に1文字ずつ加わります。</p><div class="grid" id="grid"></div></div></section>
+<section class="rule"><div class="w"><h2>動きで変わる文字</h2><dl>
+  <div><dt>濁音（が、ざ、だ、ば）</dt><dd>外側へ動かす。右手なら自分の右。</dd><button data-w="がぎぐげご">がぎぐげご</button></div>
+  <div><dt>半濁音（ぱ）</dt><dd>上へ動かす。</dd><button data-w="ぱぴぷぺぽ">ぱぴぷぺぽ</button></div>
+  <div><dt>小さい字（っ、ゃ、ゅ、ょ）と「を」</dt><dd>自分のほうへ引く。</dd><button data-w="きゃっと">きゃっと</button></div>
+  <div><dt>のばす音（ー）</dt><dd>人差し指を上から下へ動かす。</dd><button data-w="らーめん">らーめん</button></div>
+</dl></div></section>
+<footer><div class="w">手の形は、公開されている指文字表と神奈川県の<a href="https://www.pref.kanagawa.jp/docs/dc4/cnt/f533708/p1112764.html">指文字50音</a>の解説をもとに作った3Dモデルです。手の向きや細かな形は、地域や人によって少し違うことがあります。漢字の読みにはIPADIC（© Nara Institute of Science and Technology、<a href="words-license.txt">利用条件</a>）を加工して使っています。</div></footer>
+</main>
+
+<script src="three.min.js"></script>
+<script src="hand.js"></script>
+<script>
+{
+const $ = i => document.getElementById(i), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const KANJI = /[\u3400-\u9fff々〆ヶ]/, BEAT = { slow: 2.1, mid: 1.35, fast: .8 };
+const S = { view: 'front', side: 'right', speed: 'mid', loop: '' };
+try { Object.assign(S, JSON.parse(localStorage.getItem('yubimoji') || '{}')) } catch {}
+
+// ---- 言葉 → かな ----
+const kana = s => s.normalize('NFKC').replace(/[ァ-ヴ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/[〜~]/g, 'ー');
+let words = null, loading = null;
+const loadWords = () => loading || (loading = fetch('words.csv').then(r => { if (!r.ok) throw 0; return r.text() }).then(t => {
+  words = new Map(); for (const l of t.split('\n').slice(1)) { const [w, y, c] = l.split(','); if (y) words.set(w, [y, +c]) }
+}).catch(e => { loading = null; throw e }));
+function yomi(t) { // 読みの合計コストが最も小さい区切り方を選ぶ
+  const n = t.length, B = [[0, '']];
+  for (let i = 0; i < n; i++) {
+    const [c0, y0] = B[i], put = (j, c, y) => { if (!B[j] || c0 + c < B[j][0]) B[j] = [c0 + c, y0 + y] };
+    put(i + 1, KANJI.test(t[i]) ? 40000 : 2500, t[i]);
+    for (let j = i + 1; j <= Math.min(n, i + 9); j++) { const w = words.get(t.slice(i, j)); if (w) put(j, Math.max(0, w[1] + 2000) + 4000, w[0]) }
+  }
+  return B[n][1];
+}
+
+// ---- 舞台 ----
+let gl = true, R, RT, stage, small;
+const make = canvas => {
+  const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  const scene = new THREE.Scene(), m = new Hand.Model(); scene.add(m.root);
+  return { r, scene, m, cam: new THREE.PerspectiveCamera(26, 1, .1, 60) };
+};
+try { stage = make($('hand')); stage.r.setPixelRatio(Math.min(2, devicePixelRatio || 1)); small = make(document.createElement('canvas')); small.r.setSize(200, 200, false) } catch { gl = false }
+const spin = { yaw: 0, pitch: 0 };
+function shoot(o, sg, yaw, pitch, dist) {
+  o.m.root.scale.x = S.side === 'left' ? -1 : 1;
+  const y = (S.view === 'self' ? Math.PI : 0) + yaw + (sg && sg.mv === 'pull' ? .6 : .12) * (S.side === 'left' ? -1 : 1) * (S.view === 'self' ? -1 : 1);
+  const p = Math.max(-1.3, Math.min(1.3, .16 + pitch));
+  o.cam.position.set(Math.sin(y) * Math.cos(p) * dist, Math.sin(p) * dist, Math.cos(y) * Math.cos(p) * dist);
+  o.cam.lookAt(0, 0, 0); o.r.render(o.scene, o.cam);
+}
+const thumbs = new Map();
+function thumb(ch, cv) {
+  if (!gl) return;
+  const k = ch + S.view + S.side; let im = thumbs.get(k);
+  if (!im) {
+    const sg = Hand.sign(ch), st = Hand.state(sg, sg.mv ? .3 : 0);
+    small.m.set(st.s, st.off); small.m.setArrow(sg); shoot(small, sg, 0, 0, 7);
+    im = document.createElement('canvas'); im.width = im.height = 200; im.getContext('2d').drawImage(small.r.domElement, 0, 0); thumbs.set(k, im);
+  }
+  cv.width = cv.height = 200; cv.getContext('2d').drawImage(im, 0, 0);
+}
+
+// ---- 再生 ----
+let seq = [], cur = -1, playing = false, t0 = 0, last = null, from = null, shown = null, raf = 0;
+const ease = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+const kick = () => { if (!raf) raf = requestAnimationFrame(frame) };
+function show(i, anim = true) {
+  cur = i; from = anim && !still ? last : null; t0 = performance.now(); shown = seq[i] && seq[i].sg;
+  $('big').textContent = shown ? shown.ch : ''; $('note').textContent = shown ? shown.note : '';
+  $('hand').setAttribute('aria-label', shown ? '「' + shown.ch + '」の指文字。' + shown.note : '指文字の手');
+  if (gl) stage.m.setArrow(shown);
+  [...$('strip').children].forEach((b, j) => { if (b.tagName === 'BUTTON') b.setAttribute('aria-current', j === i) });
+  const b = $('strip').children[i]; if (b) $('strip').scrollTo({ left: b.offsetLeft - $('strip').offsetLeft - $('strip').clientWidth / 2 + 46, behavior: still ? 'auto' : 'smooth' });
+  kick();
+}
+function setPlaying(p) { playing = p; $('play').textContent = p ? 'とめる' : '再生' }
+const nextSign = i => { while (i < seq.length && !seq[i].sg) i++; return i };
+function play() { const i = nextSign(0); if (i < seq.length) { setPlaying(true); show(i) } }
+function frame(now) {
+  raf = 0; if (!gl && !playing) return;
+  const beat = BEAT[S.speed] * (shown && shown.mv ? 1.35 : 1), tr = Math.min(.38, beat * .35), t = (now - t0) / 1000;
+  let busy = false;
+  if (gl) {
+    stage.m.root.visible = !!shown;
+    if (shown) {
+      const moving = shown.mv && (playing || !still), u = shown.mv ? (moving ? ease((t - tr) / (beat - tr - .12)) : .3) : 0;
+      const st = Hand.state(shown, u); let pose = st.s, off = st.off.clone();
+      if (from && t < tr) { const k = ease(t / tr); pose = Hand.mix(from.s, st.s, k); off = from.off.clone().lerp(st.off, k); off.z -= Math.sin(k * Math.PI) * .22; busy = true }
+      stage.m.set(pose, off); last = { s: pose, off };
+      if (moving && t < beat) busy = true;
+      const a = stage.cam.aspect; shoot(stage, shown, spin.yaw, spin.pitch, a < 1.15 ? 7 * 1.15 / a : 6.7);
+    } else stage.r.render(stage.scene, stage.cam);
+  }
+  if (playing) {
+    busy = true;
+    if (t >= beat) {
+      let i = nextSign(cur + 1); const gap = i > cur + 1 ? .45 : 0;
+      if (i >= seq.length) { if (S.loop && t < beat + .7) i = -1; else if (S.loop) show(nextSign(0)); else { setPlaying(false); busy = false } }
+      else if (t >= beat + gap) show(i);
+    }
+  }
+  if (busy) kick();
+}
+
+// ---- 入力 ----
+function build(k, at) {
+  const bad = new Set(); seq = [];
+  for (const ch of k) {
+    const sg = Hand.sign(ch);
+    if (sg) seq.push({ sg }); else { if (/[\p{L}\p{N}]/u.test(ch)) bad.add(ch); if (seq.length && seq[seq.length - 1].sg) seq.push({}) }
+  }
+  $('strip').replaceChildren(...seq.map((q, i) => {
+    if (!q.sg) return document.createElement('i');
+    const b = document.createElement('button'), c = document.createElement('canvas'); c.className = 't'; thumb(q.sg.ch, c);
+    b.type = 'button'; b.append(c, q.sg.ch); b.onclick = () => { setPlaying(false); show(i) }; return b;
+  }));
+  say(bad.size ? '「' + [...bad].join('') + '」は表示できません。' + ([...bad].some(c => KANJI.test(c)) ? 'よみの欄をひらがなに直してください。' : 'ひらがなで入力してください。') : '');
+  setPlaying(false); let i = at === 'first' ? nextSign(0) : seq.length - 1; while (i > 0 && !seq[i].sg) i--;
+  if (seq[i]) show(i); else { cur = -1; shown = null; $('big').textContent = ''; $('note').textContent = ''; if (gl) stage.m.setArrow(null); kick() }
+}
+const say = m => { $('msg').textContent = m; $('msg').hidden = !m };
+let turn = 0;
+async function read(at) {
+  const raw = $('text').value.normalize('NFKC'), my = ++turn, k = KANJI.test(raw);
+  $('yomiRow').hidden = !k;
+  if (k) {
+    if (!words) { say('漢字の読みを調べています…'); try { await loadWords() } catch { if (my === turn) { $('yomi').value = ''; build('', at); say('読みの辞書を読み込めませんでした。よみをひらがなで入力してください。') } return } if (my !== turn) return }
+    $('yomi').value = kana(yomi(raw)); build($('yomi').value, at);
+  } else build(kana(raw), at);
+}
+let composing = false;
+$('text').addEventListener('compositionstart', () => composing = true);
+$('text').addEventListener('compositionend', () => { composing = false; read() });
+$('text').addEventListener('input', () => { if (!composing) read() });
+$('yomi').addEventListener('compositionstart', () => composing = true);
+$('yomi').addEventListener('compositionend', () => { composing = false; turn++; build(kana($('yomi').value)) });
+$('yomi').addEventListener('input', () => { if (!composing) { turn++; build(kana($('yomi').value)) } });
+$('yomi').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) play() });
+$('form').addEventListener('submit', e => { e.preventDefault(); if (composing) return; playing ? setPlaying(false) : play() });
+document.querySelectorAll('[data-w]').forEach(b => b.onclick = async () => { $('text').value = b.dataset.w; await read('first'); $('text').scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' }); play() });
+
+// ---- 五十音表 ----
+const cells = [];
+const flat = [...'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめも', 'や', '', 'ゆ', '', 'よ', ...'らりるれろ', 'わ', 'を', 'ん', 'ー', ''];
+$('grid').append(...flat.map(ch => {
+  if (!ch) return document.createElement('span');
+  const b = document.createElement('button'), c = document.createElement('canvas'); c.className = 't'; b.type = 'button'; b.append(c, ch); cells.push([ch, c]);
+  b.onclick = () => { const y = $('yomiRow').hidden ? $('text') : $('yomi'); y.value += ch; turn++; build(kana(y.value)) }; return b;
+}));
+let paintId = 0;
+function paint() { const id = ++paintId; let i = 0; const step = () => { if (id !== paintId) return; for (let k = 0; k < 6 && i < cells.length; k++, i++) thumb(...cells[i]); if (i < cells.length) requestAnimationFrame(step) }; step() }
+
+// ---- 設定 ----
+function marks() { for (const g of ['view', 'side', 'speed', 'loop']) $(g).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', S[g] === b.dataset.v)) }
+for (const g of ['view', 'side', 'speed', 'loop']) $(g).onclick = e => {
+  const v = e.target.dataset.v; if (!v) return;
+  S[g] = g === 'loop' ? (S.loop ? '' : 'on') : v; marks(); try { localStorage.setItem('yubimoji', JSON.stringify(S)) } catch {}
+  if (g === 'view' || g === 'side') { spin.yaw = spin.pitch = 0; paint(); [...$('strip').children].forEach((b, i) => { if (seq[i].sg) thumb(seq[i].sg.ch, b.firstChild) }) }
+  kick();
+};
+// 手をドラッグして回す。ダブルクリックで戻す
+let drag = null; const H = $('hand');
+H.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; H.setPointerCapture(e.pointerId) });
+H.addEventListener('pointermove', e => { if (!drag) return; spin.yaw -= (e.clientX - drag[0]) * .009; spin.pitch += (e.clientY - drag[1]) * .007; spin.pitch = Math.max(-1.2, Math.min(1.1, spin.pitch)); drag = [e.clientX, e.clientY]; kick() });
+for (const n of ['pointerup', 'pointercancel']) H.addEventListener(n, () => drag = null);
+H.addEventListener('dblclick', () => { spin.yaw = spin.pitch = 0; kick() });
+
+if (gl) { const ro = new ResizeObserver(() => { const w = H.clientWidth, h = H.clientHeight; if (!w) return; stage.r.setSize(w, h, false); stage.cam.aspect = w / h; stage.cam.updateProjectionMatrix(); kick() }); ro.observe(H) }
+
+function start(d) {
+  if (d && d.text != null) $('text').value = d.text;
+  marks(); paint();
+  read('first').then(() => { if (d && d.yomi && !$('yomiRow').hidden) { $('yomi').value = d.yomi; build(d.yomi, 'first') } if (!d || d.text == null) { if (!still) play() } if (!gl) say('この端末では3D表示を使えないため、手の形は文章で説明します。') });
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({ text: $('text').value, yomi: $('yomi').value }));
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+}
+</script>
+</body></html>

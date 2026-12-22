@@ -1,0 +1,16 @@
+<!DOCTYPE html><html lang="ja"><meta charset="utf-8"><title>手の形の一覧</title>
+<body style="margin:0;background:#2447d8"><canvas id="o"></canvas>
+<script src="three.min.js"></script><script src="hand.js"></script><script>
+// 全部の形を並べる確認用。?chars=はばぱ で文字を絞る、&view=self で自分側から
+const q = new URLSearchParams(location.search), back = q.get('view') === 'self';
+const K = q.get('chars') ? [...q.get('chars')] : Object.keys(Hand.POSE), cols = q.get('chars') ? 6 : 10, S = q.get('chars') ? 300 : 180;
+const o = document.getElementById('o'); o.width = cols * S; o.height = Math.ceil(K.length / cols) * (S + 20);
+const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(S, S);
+const sc = new THREE.Scene(), m = new Hand.Model(), cam = new THREE.PerspectiveCamera(26, 1, .1, 50), g = o.getContext('2d'); sc.add(m.root); g.font = '20px sans-serif'; g.fillStyle = '#fff';
+K.forEach((k, i) => {
+  const s = Hand.sign(k); if (!s) return;
+  const st = Hand.state(s, s.mv ? .3 : 0), y = (back ? Math.PI : 0) + (s.mv === 'pull' ? .6 : .12) * (back ? -1 : 1), x = i % cols * S, t = (i / cols | 0) * (S + 20);
+  m.set(st.s, st.off); m.setArrow(s); cam.position.set(Math.sin(y) * 6.2, 1, Math.cos(y) * 6.2); cam.lookAt(0, 0, 0); r.render(sc, cam);
+  g.drawImage(r.domElement, x, t); g.fillText(k, x + 6, t + 24);
+}); document.title = 'done';
+</script></body></html>
