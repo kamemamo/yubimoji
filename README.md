@@ -2,6 +2,8 @@
 
 言葉を入力すると、日本の指文字を3Dの手で表示するWebアプリ。
 
+**公開ページ: https://kamemamo.github.io/yubimoji/**
+
 ```
 npm install
 npm start
