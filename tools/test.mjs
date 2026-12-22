@@ -16,7 +16,13 @@ try {
     await tiles.nth(0).click(); assert.equal(await p.innerText('#big'), 'が');
     await p.fill('#text', 'ABC 12 ねこ'); assert.match(await p.innerText('#msg'), /ABC12/); assert.equal(await tiles.count(), 2);
     await p.fill('#text', ''); await p.click('#grid button:nth-child(3)'); assert.equal(await p.inputValue('#text'), 'う');
-    for (const v of ['self', 'front']) { await p.click(`#view [data-v=${v}]`); assert.equal(await p.getAttribute(`#view [data-v=${v}]`, 'aria-pressed'), 'true') }
+    // 五十音表は数コマに分けて描き直す。向きを変えるたびに全文字の絵が替わるまで待つ（描く前の canvas は幅300、描いた後は200）
+    await p.waitForFunction(() => [...document.querySelectorAll('#grid canvas')].every(c => c.width === 200));
+    const front = await p.evaluate(() => [...document.querySelectorAll('#grid canvas')].map(c => c.toDataURL())); assert.equal(front.length, 47);
+    for (const v of ['self', 'front']) {
+      await p.click(`#view [data-v=${v}]`); assert.equal(await p.getAttribute(`#view [data-v=${v}]`, 'aria-pressed'), 'true');
+      await p.waitForFunction(([front, same]) => [...document.querySelectorAll('#grid canvas')].every((c, i) => (c.toDataURL() === front[i]) === same), [front, v === 'front']);
+    }
     const all = await p.evaluate(() => [...'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんーがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽぁぃぅぇぉっゃゅょゎゔゐゑ'].filter(c => !Hand.sign(c)));
     assert.deepEqual(all, []);
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), w); assert.deepEqual(errs, []);
