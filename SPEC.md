@@ -112,4 +112,4 @@ P(向き, 親指, 人差し指, 中指, 薬指, 小指, 説明, 動き)
 - 形と由来の参考: 神奈川県 [あ〜な行](https://www.pref.kanagawa.jp/docs/dc4/cnt/f533708/p1112764.html)、[は〜わ行](https://www.pref.kanagawa.jp/docs/dc4/cnt/f533708/p1112878.html)
 - 漢字の読み: IPADIC（mecab-ipadic-seed 0.0.2）を加工。`words-license.txt` を必ず一緒に置く
 - three.js r128: MITライセンス。`three-license.txt` を一緒に置く
-- このアプリ自体のライセンスは未定
+- このアプリの自作部分: MITライセンス（`LICENSE`）。漢字の読み辞書と three.js には及ばず、それぞれの条件に従う
