@@ -112,4 +112,5 @@ P(向き, 親指, 人差し指, 中指, 薬指, 小指, 説明, 動き)
 - 形と由来の参考: 神奈川県 [あ〜な行](https://www.pref.kanagawa.jp/docs/dc4/cnt/f533708/p1112764.html)、[は〜わ行](https://www.pref.kanagawa.jp/docs/dc4/cnt/f533708/p1112878.html)
 - 漢字の読み: IPADIC（mecab-ipadic-seed 0.0.2）を加工。`words-license.txt` を必ず一緒に置く
 - three.js r128: MITライセンス。`three-license.txt` を一緒に置く
-- このアプリの自作部分: MITライセンス（`LICENSE`）。漢字の読み辞書と three.js には及ばず、それぞれの条件に従う
+- 手の検出モデル（`tools/hand_landmarker.task`）: MediaPipe の配布物をそのまま使用。Apache License 2.0。`hand_landmarker-license.txt` を一緒に置く。公開ページには含めない
+- このアプリの自作部分: MITライセンス（`LICENSE`）。漢字の読み辞書、three.js、手の検出モデルには及ばず、それぞれの条件に従う
