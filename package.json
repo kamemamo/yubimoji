@@ -7,9 +7,11 @@
   "scripts": {
     "start": "node tools/server.mjs",
     "test": "node tools/test.mjs",
+    "test-read": "node tools/test-read.mjs",
     "dict": "python3 tools/build_dict.py"
   },
   "devDependencies": {
+    "@mediapipe/tasks-vision": "^1.5.0",
     "mecab-ipadic-seed": "0.0.2",
     "playwright": "^1.50.0"
   }

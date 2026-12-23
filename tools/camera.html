@@ -1,0 +1,75 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>指文字の読み取り（試作）</title>
+<style>
+body{margin:0;background:#2447d8;color:#fff;font:16px/1.6 "Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif}
+main{max-width:1040px;margin:auto;padding:16px}h1{font-size:20px;margin:0 0 4px}p{margin:0 0 12px}
+.g{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}@media(max-width:700px){.g{grid-template-columns:1fr}}
+.v{position:relative;background:#1b1546;border-radius:12px;overflow:hidden;aspect-ratio:4/3}.v video,.v canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:scaleX(-1)}
+#ch{font-size:120px;font-weight:900;line-height:1.1;color:#ffe14a;min-height:1.1em}#text{background:#fff;color:#1b1546;border-radius:12px;padding:8px 14px;font-size:28px;min-height:1.6em;overflow-wrap:anywhere}
+button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:8px 16px;background:#ffe14a;color:#1b1546;margin:8px 6px 0 0;cursor:pointer}button:disabled{opacity:.5}
+#model{width:220px;height:220px;display:none}#out{white-space:pre-wrap}
+</style></head><body><main>
+<h1>指文字の読み取り（試作）</h1>
+<p>片手をカメラに向け、手首まで映してください。映像はこの端末の中だけで処理し、送信も保存もしません。読めるのは動きのない41文字です。</p>
+<div class="g"><div class="v"><video id="cam" playsinline muted></video><canvas id="dots"></canvas></div>
+<div><div id="ch" aria-live="polite"></div><canvas id="model" width="440" height="440"></canvas><p id="msg">「カメラを使う」を押すと始まります。</p><div id="text"></div>
+<button id="start">カメラを使う</button><button id="del">1文字消す</button><button id="exam" disabled>試験</button><button id="save" hidden>結果を保存</button></div></div>
+<p id="out"></p></main>
+<script src="three.min.js"></script><script src="hand.js"></script><script src="read.js"></script>
+<script type="module">
+import { FilesetResolver, HandLandmarker } from '/mediapipe/vision_bundle.mjs';
+window.makeLandmarker = async (runningMode, delegate) => HandLandmarker.createFromOptions(await FilesetResolver.forVisionTasks('/mediapipe/wasm'), { baseOptions: { modelAssetPath: '/hand_landmarker.task', delegate }, runningMode, numHands: 1 });
+const $ = i => document.getElementById(i), cam = $('cam'), dots = $('dots'), HOLD = 800, wait = ms => new Promise(r => setTimeout(r, ms));
+let lm, exam = null, results = [], recent = [], last = null, since = 0, added = false;
+
+$('del').onclick = () => { $('text').textContent = [...$('text').textContent].slice(0, -1).join('') };
+$('start').onclick = async () => {
+  $('start').disabled = true; $('msg').textContent = '準備しています…';
+  try {
+    cam.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false }); await cam.play();
+    try { lm = await makeLandmarker('VIDEO', 'GPU') } catch { lm = await makeLandmarker('VIDEO', 'CPU') }
+    dots.width = cam.videoWidth; dots.height = cam.videoHeight; $('exam').disabled = false; $('msg').textContent = '手を映してください。'; tick();
+  } catch (e) { $('msg').textContent = e.name === 'NotAllowedError' ? 'カメラの使用が許可されていません。ブラウザの設定で許可してください。' : '始められませんでした: ' + e.message; $('start').disabled = false }
+};
+
+let seen = -1;
+function tick() {
+  requestAnimationFrame(tick); if (cam.currentTime === seen) return; seen = cam.currentTime;
+  const now = performance.now(), d = lm.detectForVideo(cam, now), g = dots.getContext('2d'); g.clearRect(0, 0, dots.width, dots.height);
+  if (!d.worldLandmarks.length) { recent = []; last = null; if (!exam) { $('ch').textContent = ''; $('msg').textContent = '手が見つかりません。' } return }
+  g.fillStyle = '#ffe14a'; for (const p of d.landmarks[0]) { g.beginPath(); g.arc(p.x * dots.width, p.y * dots.height, 4, 0, 7); g.fill() }
+  const left = d.handedness[0][0].categoryName === 'Left', j = Read.fromMediaPipe(d.worldLandmarks[0], left);
+  if (exam) { if (exam.on) exam.frames.push(j); return }
+  // 直近5コマの平均で判定し、ちらつきを抑える
+  recent.push(j); if (recent.length > 5) recent.shift();
+  const mean = j.map((p, i) => p.map((_, k) => recent.reduce((s, r) => s + r[i][k], 0) / recent.length)), r = Read.rank(mean), say = Read.decide(r);
+  if (say !== last) { last = say; since = now; added = false }
+  $('ch').textContent = say || '？'; $('msg').textContent = (left ? '左手' : '右手') + '　近い順: ' + r.slice(0, 3).map(x => x.ch).join('、');
+  // 同じ形を保つと1文字だけ加える。続けて同じ文字を出すときは、一度手を下げる
+  if (say && !added && now - since > HOLD) { added = true; $('text').textContent += say }
+}
+
+// ---- 試験: お手本と同じ形を順に出してもらい、どれだけ当たるかを数える ----
+let view;
+function show(ch) {
+  if (!view) { const r = new THREE.WebGLRenderer({ canvas: $('model'), antialias: true, alpha: true }), sc = new THREE.Scene(), m = new Hand.Model(), c = new THREE.PerspectiveCamera(26, 1, .1, 50); r.setSize(440, 440, false); sc.add(m.root); c.position.set(-.7, 1, -6.2); c.lookAt(0, 0, 0); view = { r, sc, m, c } }
+  const st = Hand.state(Hand.sign(ch), 0); view.m.set(st.s, st.off); view.r.render(view.sc, view.c);
+}
+$('exam').onclick = async () => {
+  if (exam) { exam.stop = true; return }
+  const run = exam = { on: false, frames: [], stop: false }; results = []; $('exam').textContent = '試験をやめる'; $('model').style.display = 'block'; $('save').hidden = true; $('out').textContent = '';
+  for (const ch of Read.CHARS) {
+    show(ch); $('ch').textContent = ch;
+    for (let s = 3; s && !run.stop; s--) { $('msg').textContent = `自分から見たお手本と同じ形に（右手） ${s}`; await wait(1000) }
+    if (run.stop) break;
+    run.frames = []; run.on = true; $('msg').textContent = 'そのまま'; await wait(1000); run.on = false;
+    const n = {}; run.frames.forEach(j => { const g = Read.rank(j)[0].ch; n[g] = (n[g] || 0) + 1 });
+    results.push({ ch, got: Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || null, frames: run.frames.map(j => j.map(p => p.map(v => +v.toFixed(4)))) });
+  }
+  exam = null; recent = []; last = null; $('exam').textContent = '試験'; $('model').style.display = 'none'; $('msg').textContent = '';
+  if (!results.length) return;
+  const ok = results.filter(r => r.got === r.ch).length; $('save').hidden = false;
+  $('out').textContent = `${results.length}文字のうち${ok}文字が当たりました。\n外れ: ` + (results.filter(r => r.got !== r.ch).map(r => `${r.ch}→${r.got || '検出なし'}`).join('、') || 'なし');
+};
+// 保存するのは関節の位置だけで、映像は含まない
+$('save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(results)], { type: 'application/json' })); a.download = 'yubimoji-test.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000) };
+</script></body></html>
